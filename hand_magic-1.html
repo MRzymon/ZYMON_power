@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no"/>
+<title>Hand Magic ✨</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=Rajdhani:wght@500;600&display=swap');
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{background:#000;overflow:hidden;font-family:'Rajdhani',sans-serif;}
+  #wrap{position:relative;width:100vw;height:100vh;}
+  #video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1);opacity:0;pointer-events:none;}
+  #canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;}
+
+  /* HUD top */
+  #hud{
+    position:absolute;top:0;left:0;right:0;
+    display:flex;justify-content:space-between;align-items:flex-start;
+    padding:14px 14px 0;
+    pointer-events:none;z-index:10;
+  }
+  #mode-badge{
+    font-family:'Orbitron',sans-serif;font-size:12px;font-weight:900;
+    letter-spacing:2px;padding:7px 16px;border-radius:30px;border:2px solid;
+    backdrop-filter:blur(10px);background:rgba(0,0,0,0.5);transition:all .3s;
+  }
+  .lbadge{color:#ff6ef7;border-color:#ff6ef7;box-shadow:0 0 16px #ff6ef766;}
+  .bbadge{color:#00ffe0;border-color:#00ffe0;box-shadow:0 0 16px #00ffe066;}
+  #stats{text-align:right;font-size:12px;color:rgba(255,255,255,0.55);line-height:2;}
+  #fps-val{color:#7fff7f;}#hands-val{color:#7fd4ff;}
+
+  /* Controls bottom */
+  #controls{
+    position:absolute;bottom:0;left:0;right:0;
+    display:flex;gap:10px;justify-content:center;
+    padding:0 12px 28px;z-index:20;
+  }
+  .btn{
+    font-family:'Orbitron',sans-serif;font-size:10px;font-weight:700;
+    letter-spacing:1px;padding:12px 18px;border-radius:50px;
+    border:2px solid rgba(255,255,255,0.3);background:rgba(0,0,0,0.6);
+    color:#fff;backdrop-filter:blur(12px);cursor:pointer;
+    -webkit-tap-highlight-color:transparent;user-select:none;
+    touch-action:manipulation;
+    transition:transform .15s,box-shadow .15s;
+  }
+  .btn:active{transform:scale(0.9);}
+  #btn-laser{border-color:#ff6ef7;color:#ff6ef7;box-shadow:0 0 10px #ff6ef733;}
+  #btn-builder{border-color:#00ffe0;color:#00ffe0;box-shadow:0 0 10px #00ffe033;}
+  #btn-undo{border-color:#ffdd57;color:#ffdd57;}
+  #btn-clear{border-color:#ff4f4f;color:#ff4f4f;}
+
+  /* Loader */
+  #loader{
+    position:absolute;inset:0;background:#000;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    z-index:100;gap:16px;
+  }
+  #loader h1{
+    font-family:'Orbitron',sans-serif;font-size:20px;font-weight:900;letter-spacing:3px;
+    background:linear-gradient(90deg,#ff6ef7,#00ffe0,#ffdd57);
+    -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+  }
+  #loader p{color:rgba(255,255,255,0.5);font-size:12px;letter-spacing:1px;text-align:center;padding:0 30px;}
+  .spinner{width:42px;height:42px;border:3px solid rgba(255,255,255,0.1);border-top-color:#00ffe0;border-radius:50%;animation:spin .8s linear infinite;}
+  @keyframes spin{to{transform:rotate(360deg);}}
+
+  /* Toast */
+  #toast{
+    position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+    background:rgba(0,0,0,0.8);color:#fff;
+    font-family:'Orbitron',sans-serif;font-size:13px;letter-spacing:2px;
+    padding:12px 24px;border-radius:40px;border:1.5px solid rgba(255,255,255,0.2);
+    backdrop-filter:blur(10px);pointer-events:none;z-index:30;
+    opacity:0;transition:opacity .25s;white-space:nowrap;
+  }
+  #toast.show{opacity:1;}
+
+  /* Guide text */
+  #guide{
+    position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+    text-align:center;pointer-events:none;z-index:5;
+  }
+  #guide p{
+    font-family:'Orbitron',sans-serif;font-size:13px;letter-spacing:1px;
+    color:rgba(255,255,255,0.4);margin-bottom:6px;
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <video id="video" playsinline autoplay muted></video>
+  <canvas id="canvas"></canvas>
+
+  <div id="hud">
+    <div id="mode-badge" class="lbadge">⚡ LASER</div>
+    <div id="stats">
+      <span>FPS <span id="fps-val">--</span></span>
+      <span>Hands <span id="hands-val">0</span></span>
+    </div>
+  </div>
+
+  <div id="guide">
+    <p id="guide-text">Show your hand to camera 👋</p>
+  </div>
+
+  <div id="controls">
+    <button class="btn" id="btn-laser">⚡ LASER</button>
+    <button class="btn" id="btn-builder">🧊 BUILD</button>
+    <button class="btn" id="btn-undo">↩ UNDO</button>
+    <button class="btn" id="btn-clear">🗑 CLEAR</button>
+  </div>
+
+  <div id="toast"></div>
+
+  <div id="loader">
+    <div class="spinner"></div>
+    <h1>HAND MAGIC</h1>
+    <p id="load-msg">Loading AI hand model…<br>Please wait (5-10 sec)</p>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/tensorflow/4.17.0/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/hand-pose-detection@2.0.1/dist/hand-pose-detection.min.js"></script>
+<script>
+const video    = document.getElementById('video');
+const canvas   = document.getElementById('canvas');
+const ctx      = canvas.getContext('2d');
+const loader   = document.getElementById('loader');
+const loadMsg  = document.getElementById('load-msg');
+const modeBadge= document.getElementById('mode-badge');
+const fpsEl    = document.getElementById('fps-val');
+const handsEl  = document.getElementById('hands-val');
+const toastEl  = document.getElementById('toast');
+const guideEl  = document.getElementById('guide-text');
+const guideDiv = document.getElementById('guide');
+
+let detector  = null;
+let mode      = 'LASER';
+let blocks    = [];
+let lastPinch = 0;
+let prevTime  = performance.now();
+let frameCount= 0;
+let toastTimer= null;
+let guideTimer= null;
+
+const BLOCK    = 52;
+const PINCH_D  = 0.08;
+const PINCH_CD = 400;
+
+const RAINBOW = ['#ff2d55','#ff9500','#ffcc00','#34c759','#00c7ff','#5e5ce6','#bf5af2'];
+
+// ── Resize ────────────────────────────────────────────────────────
+function resize(){
+  canvas.width  = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ── Toast ─────────────────────────────────────────────────────────
+function toast(msg, ms=1800){
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=>toastEl.classList.remove('show'), ms);
+}
+
+// ── Guide ─────────────────────────────────────────────────────────
+function setGuide(msg, hideAfter=0){
+  guideEl.textContent = msg;
+  guideDiv.style.opacity='1';
+  clearTimeout(guideTimer);
+  if(hideAfter) guideTimer=setTimeout(()=>guideDiv.style.opacity='0', hideAfter);
+}
+
+// ── Mode ──────────────────────────────────────────────────────────
+function setMode(m){
+  mode = m;
+  if(mode==='LASER'){
+    modeBadge.textContent='⚡ LASER';
+    modeBadge.className='lbadge';
+    setGuide('Show 1 hand = web lasers  |  2 hands = cross lasers', 3000);
+    toast('🌈 LASER MODE ON');
+    document.getElementById('btn-laser').style.boxShadow='0 0 20px #ff6ef7aa';
+    document.getElementById('btn-builder').style.boxShadow='';
+  } else {
+    modeBadge.textContent='🧊 BUILDER';
+    modeBadge.className='bbadge';
+    setGuide('Pinch 👌 thumb+index to place/remove blocks', 3500);
+    toast('🧊 BUILDER MODE ON');
+    document.getElementById('btn-builder').style.boxShadow='0 0 20px #00ffe0aa';
+    document.getElementById('btn-laser').style.boxShadow='';
+  }
+}
+
+// ── Button listeners ──────────────────────────────────────────────
+document.getElementById('btn-laser').addEventListener('touchend', e=>{
+  e.preventDefault(); setMode('LASER');
+});
+document.getElementById('btn-builder').addEventListener('touchend', e=>{
+  e.preventDefault(); setMode('BUILDER');
+});
+document.getElementById('btn-undo').addEventListener('touchend', e=>{
+  e.preventDefault();
+  if(blocks.length){ blocks.pop(); toast('↩ Block removed'); }
+  else toast('Nothing to undo');
+});
+document.getElementById('btn-clear').addEventListener('touchend', e=>{
+  e.preventDefault();
+  blocks=[]; toast('🗑 All blocks cleared');
+});
+// Also onclick for desktop
+document.getElementById('btn-laser').onclick   = ()=>setMode('LASER');
+document.getElementById('btn-builder').onclick = ()=>setMode('BUILDER');
+document.getElementById('btn-undo').onclick    = ()=>{ if(blocks.length){blocks.pop();toast('↩ Block removed');} };
+document.getElementById('btn-clear').onclick   = ()=>{ blocks=[];toast('🗑 Cleared'); };
+
+// ── Camera ────────────────────────────────────────────────────────
+async function startCamera(){
+  const stream = await navigator.mediaDevices.getUserMedia({
+    video:{ facingMode:'user', width:{ideal:1280}, height:{ideal:720} },
+    audio:false
+  });
+  video.srcObject = stream;
+  return new Promise(r=>{ video.onloadedmetadata=()=>{ video.play(); r(); }; });
+}
+
+// ── Model ─────────────────────────────────────────────────────────
+async function loadModel(){
+  detector = await handPoseDetection.createDetector(
+    handPoseDetection.SupportedModels.MediaPipeHands,
+    { runtime:'tfjs', modelType:'lite', maxHands:2 }
+  );
+}
+
+// ── Helpers ───────────────────────────────────────────────────────
+function ndist(a,b){
+  return Math.hypot((a.x-b.x)/canvas.width,(a.y-b.y)/canvas.height);
+}
+function snap(x,y){ return { x:Math.round(x/BLOCK)*BLOCK, y:Math.round(y/BLOCK)*BLOCK }; }
+function bkey(b){ return b.x+'_'+b.y; }
+function pinchPoint(kps){
+  if(ndist(kps[4],kps[8])<PINCH_D)
+    return { x:(kps[4].x+kps[8].x)/2, y:(kps[4].y+kps[8].y)/2 };
+  return null;
+}
+
+// ── Draw glow line ────────────────────────────────────────────────
+function glowLine(x1,y1,x2,y2,col,w=2){
+  for(let i=5;i>0;i--){
+    ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);
+    ctx.strokeStyle=col;ctx.lineWidth=w+i*5;ctx.globalAlpha=0.05*i;ctx.stroke();
+  }
+  ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);
+  ctx.strokeStyle=col;ctx.lineWidth=w;ctx.globalAlpha=1;ctx.stroke();
+}
+
+// ── Draw cube ─────────────────────────────────────────────────────
+function drawCube(x,y,sz=BLOCK,a=0.65,col='#00ffe0'){
+  const off=sz*0.28;
+  ctx.save();ctx.globalAlpha=a;
+
+  // Front
+  ctx.beginPath();ctx.rect(x,y,sz,sz);
+  ctx.fillStyle=col;ctx.fill();
+  ctx.strokeStyle='rgba(255,255,255,0.9)';ctx.lineWidth=1.5;ctx.stroke();
+
+  // Top (lighter)
+  const r=parseInt(col.slice(1,3),16),g=parseInt(col.slice(3,5),16),b=parseInt(col.slice(5,7),16);
+  ctx.beginPath();
+  ctx.moveTo(x,y);ctx.lineTo(x+sz,y);ctx.lineTo(x+sz-off,y-off);ctx.lineTo(x-off,y-off);ctx.closePath();
+  ctx.fillStyle=`rgb(${Math.min(255,r+60)},${Math.min(255,g+60)},${Math.min(255,b+60)})`;
+  ctx.fill();ctx.strokeStyle='rgba(255,255,255,0.7)';ctx.lineWidth=1;ctx.stroke();
+
+  // Right (darker)
+  ctx.beginPath();
+  ctx.moveTo(x+sz,y);ctx.lineTo(x+sz-off,y-off);ctx.lineTo(x+sz-off,y+sz-off);ctx.lineTo(x+sz,y+sz);ctx.closePath();
+  ctx.fillStyle=`rgb(${Math.max(0,r-60)},${Math.max(0,g-60)},${Math.max(0,b-60)})`;
+  ctx.fill();ctx.strokeStyle='rgba(255,255,255,0.5)';ctx.lineWidth=1;ctx.stroke();
+
+  ctx.restore();
+}
+
+// ── Skeleton ──────────────────────────────────────────────────────
+const CONN=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[0,9],[9,10],[10,11],[11,12],
+            [0,13],[13,14],[14,15],[15,16],[0,17],[17,18],[18,19],[19,20],[5,9],[9,13],[13,17]];
+function drawSkeleton(kps){
+  ctx.save();ctx.strokeStyle='rgba(0,255,150,0.75)';ctx.lineWidth=1.5;ctx.globalAlpha=0.85;
+  for(const[a,b]of CONN){
+    ctx.beginPath();ctx.moveTo(kps[a].x,kps[a].y);ctx.lineTo(kps[b].x,kps[b].y);ctx.stroke();
+  }
+  for(const i of[4,8,12,16,20]){
+    ctx.beginPath();ctx.arc(kps[i].x,kps[i].y,6,0,Math.PI*2);
+    ctx.fillStyle='#00ff96';ctx.globalAlpha=1;ctx.fill();
+  }
+  ctx.restore();
+}
+
+// ── Main loop ─────────────────────────────────────────────────────
+async function loop(){
+  if(video.readyState<2){ requestAnimationFrame(loop); return; }
+
+  frameCount++;
+  const now=performance.now();
+  if(now-prevTime>=600){
+    fpsEl.textContent=(frameCount/((now-prevTime)/1000)).toFixed(0);
+    frameCount=0;prevTime=now;
+  }
+
+  let hands=[];
+  try{ hands=await detector.estimateHands(video,{flipHorizontal:true}); }catch(e){}
+  handsEl.textContent=hands.length;
+
+  // Draw mirrored video
+  ctx.save();
+  ctx.scale(-1,1);
+  ctx.drawImage(video,-canvas.width,0,canvas.width,canvas.height);
+  ctx.restore();
+
+  // Dim
+  ctx.fillStyle='rgba(0,0,0,0.15)';
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  // All placed blocks
+  for(const b of blocks) drawCube(b.x,b.y,BLOCK,0.7,'#00ffe0');
+
+  // Hide guide when hand detected
+  if(hands.length>0) guideDiv.style.opacity='0';
+
+  const allTips=[];
+  for(const hand of hands){
+    const kps=hand.keypoints;
+    drawSkeleton(kps);
+    allTips.push([4,8,12,16,20].map(i=>kps[i]));
+
+    if(mode==='BUILDER'){
+      const p=pinchPoint(kps);
+      const t2=performance.now();
+      if(p && t2-lastPinch>PINCH_CD){
+        lastPinch=t2;
+        const cell=snap(p.x,p.y);
+        const key=bkey(cell);
+        const idx=blocks.findIndex(b=>bkey(b)===key);
+        if(idx>=0) blocks.splice(idx,1);
+        else blocks.push(cell);
+        // flash ring
+        ctx.save();
+        ctx.beginPath();ctx.arc(p.x,p.y,24,0,Math.PI*2);
+        ctx.strokeStyle='#ffdd57';ctx.lineWidth=3;ctx.globalAlpha=0.9;ctx.stroke();
+        ctx.restore();
+      }
+      // Ghost preview at index fingertip
+      const ghost=snap(kps[8].x,kps[8].y);
+      drawCube(ghost.x,ghost.y,BLOCK,0.2,'#00ffe0');
+      // Pinch indicator
+      if(p){
+        ctx.save();ctx.beginPath();ctx.arc(p.x,p.y,12,0,Math.PI*2);
+        ctx.strokeStyle='#ffdd57';ctx.lineWidth=2.5;ctx.globalAlpha=0.8;ctx.stroke();
+        ctx.restore();
+      }
+    }
+  }
+
+  // LASER mode
+  if(mode==='LASER'){
+    ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
+    if(allTips.length>=2){
+      // Cross-hand lines
+      for(let i=0;i<5;i++)
+        glowLine(allTips[0][i].x,allTips[0][i].y,allTips[1][i].x,allTips[1][i].y,RAINBOW[i],2.5);
+      // Inner web each hand
+      for(let h=0;h<2;h++){
+        let ci=0;
+        for(let i=0;i<5;i++) for(let j=i+1;j<5;j++){
+          glowLine(allTips[h][i].x,allTips[h][i].y,allTips[h][j].x,allTips[h][j].y,RAINBOW[ci%7],1.5);
+          ci++;
+        }
+      }
+    } else if(allTips.length===1){
+      let ci=0;
+      for(let i=0;i<5;i++) for(let j=i+1;j<5;j++){
+        glowLine(allTips[0][i].x,allTips[0][i].y,allTips[0][j].x,allTips[0][j].y,RAINBOW[ci%7],2);
+        ci++;
+      }
+    }
+    ctx.restore();
+  }
+
+  requestAnimationFrame(loop);
+}
+
+// ── Boot ──────────────────────────────────────────────────────────
+(async()=>{
+  try{
+    loadMsg.textContent='Starting camera…';
+    await startCamera();
+    loadMsg.textContent='Loading AI model (5-10 sec)…';
+    await loadModel();
+    loader.style.display='none';
+    setGuide('Show your hand to camera 👋', 4000);
+    toast('✅ Ready! Show your hand 🙌', 3000);
+    loop();
+  } catch(err){
+    loadMsg.innerHTML='❌ Error:<br>'+err.message+'<br><br>Make sure camera<br>permission is allowed';
+    console.error(err);
+  }
+})();
+</script>
+</body>
+</html>
